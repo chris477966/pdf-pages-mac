@@ -1,0 +1,13 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+app="build/PDF 删页.app"
+mkdir -p "$app/Contents/"{MacOS,Resources}
+cp Info.plist "$app/Contents/"
+cp NOTICE.txt Pages.icns "$app/Contents/Resources/"
+sdk="$(xcrun --sdk macosx --show-sdk-path)"
+compat=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
+if [[ -d "$compat" ]]; then sdk="$compat"; fi
+swiftc -sdk "$sdk" -parse-as-library -target arm64-apple-macosx14.0 Pages.swift Organizer.swift -o "$app/Contents/MacOS/PagesLocal"
+codesign -f -s - --timestamp=none --entitlements local.plist "$app"
+codesign --verify --strict "$app"
