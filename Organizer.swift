@@ -28,58 +28,132 @@ struct PDFDocumentManager {
     }
 }
 import SwiftUI
-struct PageGridContent: View {
-    let document: PDFDocument
-    @Binding var selectedPages: Set<Int>
 
-    let columns = [
-        GridItem(.adaptive(minimum: 140, maximum: 180), spacing: 12)
-    ]
+let violet = Color(red:0.58,green:0.46,blue:1)
+let ink = Color(red:0.052,green:0.049,blue:0.078)
 
-    var body: some View {
-        LazyVGrid(columns: columns, spacing: 12) {
-            ForEach(0..<document.pageCount, id: \.self) { index in
-                PageGridItem(
-                    document: document,
-                    index: index,
-                    isSelected: selectedPages.contains(index)
-                )
-                .onTapGesture {
-                    if selectedPages.contains(index) {
-                        selectedPages.remove(index)
-                    } else {
-                        selectedPages.insert(index)
+struct Mark: View {
+    let index:Int
+    @Binding var selected:Set<Int>
+    var body:some View {
+        let marked = selected.contains(index)
+        Button {
+            if marked {selected.remove(index)} else {selected.insert(index)}
+        } label:{
+            HStack(spacing:6) {
+                Image(systemName:marked ? "checkmark.square.fill":"square").font(.system(size:16))
+                Text(marked ? "待删除":"勾选").font(.callout)
+            }.foregroundStyle(marked ? Color.pink : Color.white.opacity(0.85))
+                .frame(minWidth:66,minHeight:30).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel("第 \(index+1) 页，" + (marked ? "取消删除":"勾选删除"))
+    }
+}
+
+struct Tile: View {
+    let page:PDFPage
+    let index:Int
+    @Binding var selected:Set<Int>
+    let open:()->Void
+    @State private var point:CGPoint?
+    @State private var thumb:NSImage?
+    @Environment(\.accessibilityReduceMotion) var reduced
+    var body:some View {
+        let marked = selected.contains(index)
+        let shape = RoundedRectangle(cornerRadius:16,style:.continuous)
+        VStack(spacing:6) {
+            Button(action:open) {
+                ZStack {
+                    if let thumb {
+                        Image(nsImage:thumb).resizable().scaledToFit()
+                            .clipShape(RoundedRectangle(cornerRadius:4))
+                            .shadow(color:.black.opacity(0.32),radius:6,y:4)
                     }
+                    if point != nil {
+                        Label("放大查看",systemImage:"plus.magnifyingglass").font(.callout.bold())
+                            .padding(9).background(.black.opacity(0.78),in:Capsule())
+                            .transition(.opacity)
+                    }
+                }.frame(maxWidth:.infinity).frame(height:184).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("预览第 \(index+1) 页")
+            HStack {
+                Text("第 \(index+1) 页").font(.callout.weight(.medium)).monospacedDigit()
+                Spacer()
+                Mark(index:index,selected:$selected)
+            }
+        }.padding(.horizontal,14).padding(.top,16).padding(.bottom,7)
+        .background(marked ? Color.pink.opacity(0.13) : Color.white.opacity(0.052),in:shape)
+        .background {
+            GeometryReader { g in
+                if let p=point {
+                    RadialGradient(colors:[violet.opacity(0.5),.clear],center:UnitPoint(x:p.x/g.size.width,y:p.y/g.size.height),startRadius:0,endRadius:170)
+                }
+            }.clipShape(shape)
+        }
+        .overlay(shape.stroke(marked ? Color.pink : point != nil ? violet : .white.opacity(0.12),lineWidth:marked ? 1.6:1).allowsHitTesting(false))
+        .onContinuousHover { phase in
+            if case .active(let p) = phase {point=p} else {point=nil}
+        }
+        .offset(y:point == nil || reduced ? 0:-3)
+        .animation(reduced ? nil:.easeOut(duration:0.17),value:point != nil)
+        .task { if thumb == nil {thumb=page.thumbnail(of:CGSize(width:400,height:460),for:.cropBox)} }
+    }
+}
+
+struct Paper: NSViewRepresentable {
+    let page:PDFPage
+    class Surface:NSView {
+        var page:PDFPage? {didSet { needsDisplay=true }}
+        override func draw(_ dirtyRect:NSRect) {
+            guard let page,let ctx=NSGraphicsContext.current?.cgContext else {return}
+            NSColor.white.setFill(); bounds.fill()
+            let box=page.bounds(for:.cropBox)
+            ctx.saveGState()
+            ctx.scaleBy(x:bounds.width/max(1,box.width),y:bounds.height/max(1,box.height))
+            ctx.translateBy(x:-box.minX,y:-box.minY)
+            page.draw(with:.cropBox,to:ctx)
+            ctx.restoreGState()
+        }
+    }
+    func makeNSView(context:Context)->Surface {Surface()}
+    func updateNSView(_ v:Surface,context:Context) {v.page=page}
+}
+
+struct Reader:View {
+    let doc:PDFDocument
+    @Binding var index:Int
+    @Binding var selected:Set<Int>
+    let close:()->Void
+    @State var zoom:CGFloat=1
+    var body:some View {
+        VStack(spacing:0) {
+            HStack(spacing:14) {
+                Button(action:close) {Label("返回缩略图",systemImage:"chevron.left")}.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button {index-=1} label:{Image(systemName:"chevron.left")}.disabled(index==0).keyboardShortcut(.leftArrow,modifiers:[])
+                Text("\(index+1) / \(doc.pageCount)").monospacedDigit()
+                Button {index+=1} label:{Image(systemName:"chevron.right")}.disabled(index>=doc.pageCount-1).keyboardShortcut(.rightArrow,modifiers:[])
+                Spacer()
+                Mark(index:index,selected:$selected)
+            }.padding()
+            Divider()
+            GeometryReader { g in
+                if let page=doc.page(at:index) {
+                    let size=page.bounds(for:.cropBox).size
+                    let fit=min((g.size.width-44)/max(1,size.width),(g.size.height-36)/max(1,size.height))
+                    ScrollView([.vertical,.horizontal]) {
+                        Paper(page:page).frame(width:size.width*fit*zoom,height:size.height*fit*zoom)
+                            .shadow(radius:10).padding(14)
+                            .frame(minWidth:g.size.width,minHeight:g.size.height)
+                    }.id(index).defaultScrollAnchor(.center)
                 }
             }
-        }
-        .padding(16)
+            Divider()
+            HStack(spacing:18) {
+                Button {zoom=max(0.5,zoom-0.25)} label:{Image(systemName:"minus.magnifyingglass")}.keyboardShortcut("-").disabled(zoom<=0.5)
+                Text("\(Int(zoom*100))%").monospacedDigit().frame(width:50)
+                Button {zoom=min(5,zoom+0.25)} label:{Image(systemName:"plus.magnifyingglass")}.keyboardShortcut("=").disabled(zoom>=5)
+                Button("适合窗口"){zoom=1}.keyboardShortcut("0")
+            }.padding()
+        }.background(ink).controlSize(.large)
     }
 }
-
-struct PageGridItem: View {
-    let document: PDFDocument
-    let index: Int
-    let isSelected: Bool
-
-    var body: some View {
-        VStack(spacing: 4) {
-            if let page = document.page(at: index) {
-                Image(nsImage: page.thumbnail(of: CGSize(width: 320, height: 440), for: .cropBox))
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 128, height: 170)
-                    .border(isSelected ? Color.red : Color.gray.opacity(0.3),
-                           width: isSelected ? 3 : 1)
-                    .shadow(color: .black.opacity(0.15), radius: 3)
-            }
-            Text(isSelected ? "删除 · 第 \(index + 1) 页" : "第 \(index + 1) 页")
-                .font(.caption)
-                .foregroundColor(isSelected ? .red : .secondary)
-        }
-        .padding(8)
-        .background(isSelected ? Color.red.opacity(0.1) : Color.clear)
-        .cornerRadius(8).contentShape(Rectangle())
-    }
-}
-

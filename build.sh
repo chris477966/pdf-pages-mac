@@ -11,3 +11,7 @@ if [[ -d "$compat" ]]; then sdk="$compat"; fi
 swiftc -sdk "$sdk" -parse-as-library -target arm64-apple-macosx14.0 Pages.swift Organizer.swift -o "$app/Contents/MacOS/PagesLocal"
 codesign -f -s - --timestamp=none --entitlements local.plist "$app"
 codesign --verify --strict "$app"
+if [[ "${1:-}" == "test" ]]; then
+  swiftc -sdk "$sdk" -target arm64-apple-macosx14.0 -D TEST Pages.swift Organizer.swift Tests.swift -o build/Checks
+  build/Checks
+fi

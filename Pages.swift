@@ -77,54 +77,116 @@ struct Editor: View {
             report("已保存 \(item.doc.pageCount-selected.count) 页，原件未改动。\n\(url.path)")
         } catch { report(error.localizedDescription) }
     }
-    var body: some View {
-        VStack(spacing:0) {
-            if let item = source {
-                let count = item.doc.pageCount
-                HStack {
-                    Button("换一个 PDF",action:load).keyboardShortcut("o")
-                    Text(item.url.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Text("共 \(count) 页").foregroundStyle(.secondary)
-                }.padding()
-                Divider()
-                HStack {
-                    Text("点击要删除的页面，或输入页码")
-                    TextField("例如 2, 4-6",text:$ranges).frame(width:150).onSubmit { add(count) }
-                    Button("加入选择") { add(count) }.disabled(ranges.isEmpty)
-                    Spacer()
-                    Button("清空选择") { selected=[];ranges="" }
-                }.padding()
-                ScrollView { PageGridContent(document:item.doc,selectedPages:$selected) }
-                    .id(ObjectIdentifier(item.doc)).background(Color.secondary.opacity(0.07))
-                Divider()
-                HStack {
-                    Label("删除 \(selected.count) 页",systemImage:"trash").foregroundStyle(.red)
-                    Text("·   保留 \(count-selected.count) 页").bold()
-                    Spacer()
-                    if !ranges.isEmpty { Text("请先加入选择").foregroundStyle(.secondary) }
-                    else if count == selected.count {Text("至少保留一页")}
-                    Button("导出副本…") {export(item)}.buttonStyle(.borderedProminent)
-                        .keyboardShortcut("s").disabled(selected.isEmpty || count == selected.count || !ranges.isEmpty)
-                }.padding().controlSize(.large)
-            } else {
-                Spacer()
-                Image(systemName:"doc.on.doc.fill").font(.system(size:56)).foregroundStyle(.teal)
-                Text("PDF 删页").font(.largeTitle.bold()).padding(.top,16)
-                Text("点选缩略图或输入页码，删除后另存为新文件。").foregroundStyle(.secondary).padding(.top,6)
-                Button(action:load) { Label("打开 PDF…",systemImage:"folder").frame(width:150) }
-                    .keyboardShortcut("o").controlSize(.large).buttonStyle(.borderedProminent).padding(.top,26)
-                Spacer()
-                Label("本机离线处理   ·   请使用非同步文件夹",systemImage:"lock.fill").foregroundStyle(.secondary).padding()
-            }
-        }.frame(minWidth:760,minHeight:490).tint(.teal)
+    @State var reading=false
+    @State var index=0
+    @Environment(\.accessibilityReduceMotion) var reduced
+    var body:some View {
+        ZStack {
+            ink
+            if let item=source {
+                library(item).opacity(reading ? 0:1).disabled(reading).accessibilityHidden(reading)
+                if reading {
+                    Reader(doc:item.doc,index:$index,selected:$selected) {reading=false}
+                        .transition(reduced ? .identity:.scale(scale:0.97).combined(with:.opacity))
+                }
+            } else { Landing(open:load) }
+        }.frame(minWidth:800,minHeight:530)
+        .animation(reduced ? nil:.easeOut(duration:0.19),value:reading)
+        .preferredColorScheme(.dark).environment(\.colorScheme,.dark).foregroundStyle(.white).tint(violet)
         .alert("PDF 删页",isPresented:$showing) { Button("好") {} } message: { Text(message) }
+    }
+    func library(_ item:Source)->some View {
+        let count=item.doc.pageCount
+        return VStack(spacing:0) {
+            HStack(spacing:12) {
+                Image(systemName:"doc.text.fill").font(.title2).foregroundStyle(violet)
+                Text(item.url.lastPathComponent).font(.title3.bold()).lineLimit(1).truncationMode(.middle)
+                Text("\(count) 页").foregroundStyle(.secondary)
+                Spacer()
+                Button("更换文件",action:load).keyboardShortcut("o")
+            }.padding(20)
+            Divider()
+            HStack {
+                Label("点击缩略图预览，勾选要删除的页",systemImage:"plus.magnifyingglass").foregroundStyle(.secondary)
+                Spacer()
+                TextField("页码，如 2, 4-6",text:$ranges).frame(width:144).onSubmit {add(count)}
+                Button("批量勾选"){add(count)}.disabled(ranges.isEmpty)
+                Button("清空"){selected=[];ranges=""}.disabled(selected.isEmpty && ranges.isEmpty)
+            }.padding(.horizontal,20).padding(.vertical,14)
+            ScrollView {
+                LazyVGrid(columns:[GridItem(.adaptive(minimum:172,maximum:232),spacing:16)],spacing:16) {
+                    ForEach(0..<count,id:\.self) { i in
+                        if let page=item.doc.page(at:i) {
+                            Tile(page:page,index:i,selected:$selected) {index=i;reading=true}
+                        }
+                    }
+                }.padding(.horizontal,20).padding(.vertical,8)
+            }.id(ObjectIdentifier(item.doc))
+            Divider()
+            HStack(spacing:16) {
+                Label("待删除 \(selected.count) 页",systemImage:"trash").foregroundStyle(selected.isEmpty ? Color.gray:Color.pink)
+                Text("保留 \(count-selected.count) 页").bold()
+                Spacer()
+                if !ranges.isEmpty { Text("请先批量勾选") }
+                else if count == selected.count {Text("至少保留一页")}
+                else { Text("原件保持不变").foregroundStyle(.secondary) }
+                Button("导出副本…") {export(item)}.buttonStyle(.borderedProminent)
+                    .keyboardShortcut("s").disabled(selected.isEmpty || count == selected.count || !ranges.isEmpty)
+            }.padding(18).background(.white.opacity(0.04))
+        }.controlSize(.large)
+    }
+}
+
+struct Landing:View {
+    let open:()->Void
+    @State var drift=false
+    @State var hover=false
+    @Environment(\.accessibilityReduceMotion) var reduced
+    var body:some View {
+        ZStack {
+            GeometryReader { g in
+                ForEach(0..<3,id:\.self) { n in
+                    let hue = [Color.indigo,violet,Color.cyan][n]
+                    Ellipse().fill(EllipticalGradient(colors:[hue.opacity(0.48),hue.opacity(0.16),hue.opacity(0)],center:.center,startRadiusFraction:0,endRadiusFraction:0.5))
+                        .frame(width:g.size.width*0.94,height:g.size.height*0.85)
+                        .rotationEffect(.degrees(n==1 ? -20:20))
+                        .position(x:g.size.width*(0.2+CGFloat(n)*0.30)+(drift ? 54:-54),y:drift ? -30:0)
+                }
+            }.clipped().allowsHitTesting(false)
+            VStack(spacing:0) {
+                Spacer()
+                ZStack {
+                    ForEach(-1...1,id:\.self) { n in
+                        RoundedRectangle(cornerRadius:13).fill(n==0 ? Color.white:violet.opacity(0.62))
+                            .frame(width:72,height:92)
+                            .overlay {
+                                if n==0 {Image(systemName:"minus.circle.fill").font(.system(size:36)).foregroundStyle(violet)}
+                            }
+                            .rotationEffect(.degrees(Double(n)*(hover ? 24:16)))
+                            .offset(x:CGFloat(n)*(hover ? 44:32),y:n==0 ? -8:0).zIndex(n==0 ? 2:0)
+                    }
+                }.padding(.bottom,30)
+                Text("PDF 删页").font(.system(size:40,weight:.bold,design:.rounded))
+                Text("点击页面放大查看，勾选要删除的页，导出新副本。").font(.title3).foregroundStyle(.secondary).padding(.top,12)
+                Button(action:open) {
+                    HStack(spacing:12) {
+                        Image(systemName:"folder")
+                        Text("打开 PDF").bold()
+                        Text("⌘ O").font(.caption).padding(4).background(.white.opacity(0.17),in:RoundedRectangle(cornerRadius:5))
+                    }.padding(.horizontal,24).frame(height:46)
+                        .background(LinearGradient(colors:[violet,.indigo],startPoint:.leading,endPoint:.trailing),in:Capsule())
+                        .shadow(color:violet.opacity(hover ? 0.6:0.3),radius:hover ? 20:10,y:5)
+                }.buttonStyle(.plain).keyboardShortcut("o").onHover{hover=$0}.padding(.top,30)
+                Spacer()
+                Label("离线处理   ·   请使用本机非同步文件夹",systemImage:"lock.shield").foregroundStyle(.secondary).padding(24)
+            }.animation(reduced ? nil:.spring(duration:0.32),value:hover)
+        }.onAppear { if !reduced {withAnimation(.easeInOut(duration:6).repeatForever(autoreverses:true)){drift=true}} }
     }
 }
 #if !TEST
 @main struct LocalPages: App {
     var body: some Scene {
-        Window("PDF 删页",id:"editor") { Editor() }.defaultSize(width:920,height:650)
+        Window("PDF 删页",id:"editor") { Editor() }.defaultSize(width:980,height:720)
     }
 }
 #endif
