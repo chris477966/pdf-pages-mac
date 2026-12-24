@@ -3,8 +3,8 @@
 <key>CFBundleIdentifier</key><string>local.offline.pdfcut</string>
 <key>CFBundleName</key><string>PDF Trim</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>3</string>
-<key>CFBundleShortVersionString</key><string>1.2</string>
+<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>1.3</string>
 <key>CFBundleIconFile</key><string>Pages.icns</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>

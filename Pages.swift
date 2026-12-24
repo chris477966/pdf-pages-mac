@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import PDFKit
 
 struct Problem: LocalizedError {
@@ -77,6 +78,15 @@ struct Editor: View {
             report("已保存 \(item.doc.pageCount-selected.count) 页，原件未改动。\n\(url.path)")
         } catch { report(error.localizedDescription) }
     }
+    @State var conversion:ConversionJob?
+    func choose(_ format:Format) {
+        let panel=NSOpenPanel()
+        panel.title=format.rawValue
+        panel.allowedContentTypes=format == .pdf ? ["doc","docx"].compactMap{UTType(filenameExtension:$0)}:[.pdf]
+        panel.message="选择本机非同步目录中的文件"
+        guard panel.runModal() == .OK,let url=panel.url else {return}
+        conversion=ConversionJob(format:format,input:url,snapshot:nil,omit:[])
+    }
     @State var reading=false
     @State var index=0
     @Environment(\.accessibilityReduceMotion) var reduced
@@ -89,10 +99,11 @@ struct Editor: View {
                     Reader(doc:item.doc,index:$index,selected:$selected) {reading=false}
                         .transition(reduced ? .identity:.scale(scale:0.97).combined(with:.opacity))
                 }
-            } else { Landing(open:load) }
+            } else { Landing(open:load,choose:choose) }
         }.frame(minWidth:800,minHeight:530)
         .animation(reduced ? nil:.easeOut(duration:0.19),value:reading)
         .preferredColorScheme(.dark).environment(\.colorScheme,.dark).foregroundStyle(.white).tint(violet)
+        .sheet(item:$conversion){ job in ConversionSheet(job:job) }
         .alert("PDF Trim",isPresented:$showing) { Button("好") {} } message: { Text(message) }
     }
     func library(_ item:Source)->some View {
@@ -103,6 +114,9 @@ struct Editor: View {
                 Text(item.url.lastPathComponent).font(.title3.bold()).lineLimit(1).truncationMode(.middle)
                 Text("\(count) 页").foregroundStyle(.secondary)
                 Spacer()
+                Button("PDF 转 Word") {conversion=ConversionJob(format:.word,input:item.url,snapshot:item.bytes,omit:selected)}
+                    .disabled(selected.count==count || !ranges.isEmpty)
+                Button("Word 转 PDF") {choose(.pdf)}
                 Button("更换文件",action:load).keyboardShortcut("o")
             }.padding(20)
             Divider()
@@ -139,6 +153,7 @@ struct Editor: View {
 
 struct Landing:View {
     let open:()->Void
+    let choose:(Format)->Void
     @State var drift=false
     @State var hover=false
     @Environment(\.accessibilityReduceMotion) var reduced
@@ -167,7 +182,7 @@ struct Landing:View {
                     }
                 }.padding(.bottom,30)
                 Text("PDF Trim").tracking(0.5).font(.system(size:40,weight:.bold,design:.rounded))
-                Text("放大查看 PDF，勾选要移除的页面，另存为新副本。").font(.title3).foregroundStyle(.secondary).padding(.top,12)
+                Text("预览、整理 PDF 页面，或在 Word 与 PDF 之间转换。").font(.title3).foregroundStyle(.secondary).padding(.top,12)
                 Button(action:open) {
                     HStack(spacing:12) {
                         Image(systemName:"folder")
@@ -177,6 +192,16 @@ struct Landing:View {
                         .background(LinearGradient(colors:[violet,.indigo],startPoint:.leading,endPoint:.trailing),in:Capsule())
                         .shadow(color:violet.opacity(hover ? 0.6:0.3),radius:hover ? 20:10,y:5)
                 }.buttonStyle(.plain).keyboardShortcut("o").onHover{hover=$0}.padding(.top,30)
+                HStack(spacing:14) {
+                    ForEach([Format.pdf,.word]) { mode in
+                        Button {choose(mode)} label:{
+                            Label(mode.rawValue,systemImage:mode == .pdf ? "doc.richtext":"doc.text")
+                                .font(.body.weight(.medium)).frame(width:148,height:38)
+                                .background(.white.opacity(0.075),in:Capsule())
+                                .overlay(Capsule().stroke(.white.opacity(0.14)))
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.top,18)
                 Spacer()
                 Label("离线处理   ·   请使用本机非同步文件夹",systemImage:"lock.shield").foregroundStyle(.secondary).padding(24)
             }.animation(reduced ? nil:.spring(duration:0.32),value:hover)

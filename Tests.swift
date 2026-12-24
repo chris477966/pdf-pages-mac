@@ -33,6 +33,25 @@ import PDFKit
         for (i,n) in [1,3,6].enumerated() {
             precondition(result.page(at:i)?.string?.contains("Page \(n)") == true)
         }
+        for mode in [false,true] {
+            let output=dir.appendingPathComponent(mode ? "Image.docx":"Text.docx")
+            let job=ConversionJob(format:.word,input:url,snapshot:src.bytes,omit:chosen)
+            try job.run(to:output,images:mode)
+            let parts=try OfficeZip.unpack(Data(contentsOf:output))
+            let body=String(decoding:parts["word/document.xml"]!,as:UTF8.self)
+            if mode {
+                precondition(parts.keys.filter{$0.hasPrefix("word/media/")}.count==3)
+            } else {
+                precondition(body.contains("Page 6") && !body.contains("Page 2"))
+            }
+            let converted=dir.appendingPathComponent(mode ? "Image.pdf":"Text.pdf")
+            let back=ConversionJob(format:.pdf,input:output,snapshot:nil,omit:[])
+            try back.run(to:converted,images:false)
+            let roundTrip=PDFDocument(url:converted)!
+            precondition(roundTrip.pageCount==3)
+            if !mode {precondition(roundTrip.page(at:1)?.string?.contains("Page 3")==true)}
+            precondition((try? back.run(to:converted,images:false))==nil)
+        }
         for (name,editor) in [("home",Editor()),("grid",Editor(source:src,selected:chosen)),("reader",Editor(source:src,selected:chosen,reading:true,index:2))] {
             let view=NSHostingView(rootView:editor.frame(width:980,height:720))
             let window=NSWindow(contentRect:NSRect(x:0,y:0,width:980,height:720),styleMask:[.borderless],backing:.buffered,defer:false)
