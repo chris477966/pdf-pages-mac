@@ -1,4 +1,4 @@
-# PDF 删页
+# PDF Trim
 
 在 Apple Silicon Mac 本机预览、勾选并删除 PDF 页面。使用 SwiftUI 和 PDFKit，不需要账号、浏览器、本地服务或第三方运行库。
 
@@ -14,7 +14,7 @@
 
 ```sh
 ./build.sh test
-open "build/PDF 删页.app"
+open "build/PDF Trim.app"
 ```
 
 测试动态生成六页样本，检查页码解析、原件保护、输出顺序和页数，并在 build 下渲染三个界面。构建产物使用本地临时签名，未进行 Apple 公证。

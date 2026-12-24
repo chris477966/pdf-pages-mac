@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
-app="build/PDF 删页.app"
+app="build/PDF Trim.app"
 mkdir -p "$app/Contents/"{MacOS,Resources}
 cp Info.plist "$app/Contents/"
 cp NOTICE.txt Pages.icns "$app/Contents/Resources/"

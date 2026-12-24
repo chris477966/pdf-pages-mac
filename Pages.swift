@@ -93,7 +93,7 @@ struct Editor: View {
         }.frame(minWidth:800,minHeight:530)
         .animation(reduced ? nil:.easeOut(duration:0.19),value:reading)
         .preferredColorScheme(.dark).environment(\.colorScheme,.dark).foregroundStyle(.white).tint(violet)
-        .alert("PDF 删页",isPresented:$showing) { Button("好") {} } message: { Text(message) }
+        .alert("PDF Trim",isPresented:$showing) { Button("好") {} } message: { Text(message) }
     }
     func library(_ item:Source)->some View {
         let count=item.doc.pageCount
@@ -160,14 +160,14 @@ struct Landing:View {
                         RoundedRectangle(cornerRadius:13).fill(n==0 ? Color.white:violet.opacity(0.62))
                             .frame(width:72,height:92)
                             .overlay {
-                                if n==0 {Image(systemName:"minus.circle.fill").font(.system(size:36)).foregroundStyle(violet)}
+                                if n==0 {Image(systemName:"water.waves").font(.system(size:36)).foregroundStyle(violet)}
                             }
                             .rotationEffect(.degrees(Double(n)*(hover ? 24:16)))
                             .offset(x:CGFloat(n)*(hover ? 44:32),y:n==0 ? -8:0).zIndex(n==0 ? 2:0)
                     }
                 }.padding(.bottom,30)
-                Text("PDF 删页").font(.system(size:40,weight:.bold,design:.rounded))
-                Text("点击页面放大查看，勾选要删除的页，导出新副本。").font(.title3).foregroundStyle(.secondary).padding(.top,12)
+                Text("PDF Trim").tracking(0.5).font(.system(size:40,weight:.bold,design:.rounded))
+                Text("放大查看 PDF，勾选要移除的页面，另存为新副本。").font(.title3).foregroundStyle(.secondary).padding(.top,12)
                 Button(action:open) {
                     HStack(spacing:12) {
                         Image(systemName:"folder")
@@ -186,7 +186,7 @@ struct Landing:View {
 #if !TEST
 @main struct LocalPages: App {
     var body: some Scene {
-        Window("PDF 删页",id:"editor") { Editor() }.defaultSize(width:980,height:720)
+        Window("PDF Trim",id:"editor") { Editor() }.defaultSize(width:980,height:720)
     }
 }
 #endif
